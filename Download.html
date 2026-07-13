@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top">
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        padding: 18px;
+      }
+
+      h3 {
+        margin-top: 0;
+      }
+
+      .item {
+        border: 1px solid #ddd;
+        border-radius: 10px;
+        padding: 14px;
+        margin-bottom: 12px;
+      }
+
+      .title {
+        font-weight: bold;
+        font-size: 15px;
+        margin-bottom: 8px;
+      }
+
+      .meta {
+        color: #555;
+        margin-bottom: 10px;
+      }
+
+      button {
+        padding: 9px 14px;
+        border: 0;
+        border-radius: 6px;
+        cursor: pointer;
+        font-weight: bold;
+      }
+
+      .download {
+        background: #1a73e8;
+        color: white;
+      }
+
+      .done {
+        background: #777;
+        color: white;
+      }
+
+      .loading {
+        color: #666;
+      }
+    </style>
+  </head>
+
+  <body>
+    <h3>희망이음 엑셀 다운로드</h3>
+    <div id="list" class="loading">불러오는 중...</div>
+
+    <script>
+      function loadList() {
+        google.script.run
+          .withSuccessHandler(renderList)
+          .withFailureHandler(showError)
+          .getHopeDownloadGroups();
+      }
+
+      function renderList(groups) {
+        const box = document.getElementById('list');
+
+        if (!groups || groups.length === 0) {
+          box.innerHTML = '다운로드할 대기 자료가 없습니다.';
+          return;
+        }
+
+        box.innerHTML = '';
+
+        groups.forEach(g => {
+          const div = document.createElement('div');
+          div.className = 'item';
+
+          const title = document.createElement('div');
+          title.className = 'title';
+          title.textContent = `${g.date} / ${g.donor}`;
+
+          const meta = document.createElement('div');
+          meta.className = 'meta';
+          meta.textContent = `품목 ${g.count}건 / 금액 ${Number(g.amount || 0).toLocaleString()}원`;
+
+          const btn = document.createElement('button');
+          btn.className = 'download';
+          btn.textContent = '다운로드';
+          btn.onclick = () => downloadFile(g.key, btn);
+
+          div.appendChild(title);
+          div.appendChild(meta);
+          div.appendChild(btn);
+
+          box.appendChild(div);
+        });
+      }
+
+      function downloadFile(key, btn) {
+        btn.disabled = true;
+        btn.textContent = '생성 중...';
+
+        google.script.run
+          .withSuccessHandler(result => {
+            downloadBase64File(result.fileName, result.mimeType, result.base64);
+            btn.className = 'done';
+            btn.textContent = '다운로드완료';
+            setTimeout(loadList, 800);
+          })
+          .withFailureHandler(err => {
+            btn.disabled = false;
+            btn.textContent = '다운로드';
+            alert(err.message || err);
+          })
+          .createHopeExcelForGroup(key);
+      }
+
+      function downloadBase64File(fileName, mimeType, base64) {
+        const byteCharacters = atob(base64);
+        const byteNumbers = new Array(byteCharacters.length);
+
+        for (let i = 0; i < byteCharacters.length; i++) {
+          byteNumbers[i] = byteCharacters.charCodeAt(i);
+        }
+
+        const byteArray = new Uint8Array(byteNumbers);
+        const blob = new Blob([byteArray], { type: mimeType });
+
+        const url = URL.createObjectURL(blob);
+
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+
+        setTimeout(() => {
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+        }, 100);
+      }
+
+      function showError(err) {
+        document.getElementById('list').innerHTML =
+          '오류: ' + (err.message || err);
+      }
+
+      loadList();
+    </script>
+  </body>
+</html>
